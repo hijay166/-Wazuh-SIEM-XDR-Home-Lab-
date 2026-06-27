@@ -1,0 +1,290 @@
+<!-- ============================================================
+     custom_brute_force.xml
+     Author: Tobi Bolaji (@hijay166)
+     MITRE: T1110 - Brute Force
+     Deploy to: /var/ossec/etc/rules/custom_brute_force.xml
+     ============================================================ -->
+
+<group name="custom,brute_force,authentication,">
+
+  <!-- SSH Brute Force — 10+ failures in short window -->
+  <rule id="100001" level="10" frequency="10" timeframe="120">
+    <if_matched_sid>5716</if_matched_sid>
+    <same_source_ip />
+    <description>SSH Brute Force: 10+ failed attempts from $(srcip) in 2 minutes</description>
+    <mitre>
+      <id>T1110</id>
+      <id>T1110.001</id>
+    </mitre>
+    <group>authentication_failures,brute_force,</group>
+  </rule>
+
+  <!-- Windows RDP Brute Force -->
+  <rule id="100002" level="10" frequency="10" timeframe="120">
+    <if_matched_sid>60204</if_matched_sid>
+    <same_source_ip />
+    <description>RDP Brute Force: 10+ failed RDP logins from $(srcip)</description>
+    <mitre>
+      <id>T1110</id>
+      <id>T1110.001</id>
+    </mitre>
+    <group>authentication_failures,brute_force,windows,</group>
+  </rule>
+
+  <!-- Successful login AFTER brute force — critical -->
+  <rule id="100003" level="15">
+    <if_matched_sid>100001</if_matched_sid>
+    <if_sid>5715</if_sid>
+    <same_source_ip />
+    <description>CRITICAL: Successful SSH login after brute force from $(srcip) — possible compromise</description>
+    <mitre>
+      <id>T1110</id>
+      <id>T1078</id>
+    </mitre>
+    <group>authentication_success,brute_force,critical,</group>
+  </rule>
+
+  <!-- Web login brute force (403/401 spike) -->
+  <rule id="100004" level="8" frequency="20" timeframe="60">
+    <if_matched_sid>31151</if_matched_sid>
+    <same_source_ip />
+    <description>Web Application Brute Force: 20+ failed HTTP auth from $(srcip)</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>web,brute_force,</group>
+  </rule>
+
+  <!-- FTP brute force -->
+  <rule id="100005" level="8" frequency="10" timeframe="60">
+    <if_matched_sid>11241</if_matched_sid>
+    <same_source_ip />
+    <description>FTP Brute Force: 10+ failed FTP logins from $(srcip)</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>ftp,brute_force,</group>
+  </rule>
+
+</group>
+
+
+<!-- ============================================================
+     custom_persistence.xml
+     MITRE: T1053 (Scheduled Tasks), T1543 (Services), T1098 (Account Manipulation)
+     ============================================================ -->
+
+<group name="custom,persistence,">
+
+  <!-- New cron job created on Linux -->
+  <rule id="100010" level="8">
+    <if_sid>550,554</if_sid>
+    <field name="file">/etc/cron\.|/var/spool/cron/</field>
+    <description>Persistence: New or modified cron job detected — $(file)</description>
+    <mitre>
+      <id>T1053.003</id>
+    </mitre>
+    <group>persistence,cron,fim,</group>
+  </rule>
+
+  <!-- SUID binary modified or created -->
+  <rule id="100011" level="12">
+    <if_sid>550,554</if_sid>
+    <field name="file">/usr/bin|/usr/sbin|/bin|/sbin</field>
+    <field name="changed_attributes">^permission$</field>
+    <description>Persistence/PrivEsc: SUID bit modified on $(file)</description>
+    <mitre>
+      <id>T1548.001</id>
+    </mitre>
+    <group>persistence,privesc,fim,</group>
+  </rule>
+
+  <!-- New systemd service created -->
+  <rule id="100012" level="8">
+    <if_sid>550,554</if_sid>
+    <field name="file">/etc/systemd/system/|/lib/systemd/system/</field>
+    <description>Persistence: New systemd service file created — $(file)</description>
+    <mitre>
+      <id>T1543.002</id>
+    </mitre>
+    <group>persistence,systemd,fim,</group>
+  </rule>
+
+  <!-- New user added to sudoers -->
+  <rule id="100013" level="12">
+    <if_sid>550</if_sid>
+    <field name="file">/etc/sudoers|/etc/sudoers.d/</field>
+    <description>Persistence: Sudoers file modified — possible privilege escalation setup</description>
+    <mitre>
+      <id>T1098</id>
+      <id>T1548</id>
+    </mitre>
+    <group>persistence,privesc,fim,</group>
+  </rule>
+
+  <!-- Windows Run key modified (startup persistence) -->
+  <rule id="100014" level="10">
+    <if_sid>61601</if_sid>
+    <field name="win.eventdata.targetObject">HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run</field>
+    <description>Persistence: Windows Run registry key modified — $(win.eventdata.targetObject)</description>
+    <mitre>
+      <id>T1547.001</id>
+    </mitre>
+    <group>persistence,registry,windows,</group>
+  </rule>
+
+  <!-- Windows scheduled task created -->
+  <rule id="100015" level="8">
+    <if_sid>60009</if_sid>
+    <field name="win.system.eventID">^4698$</field>
+    <description>Persistence: New Windows scheduled task created by $(win.eventdata.subjectUserName)</description>
+    <mitre>
+      <id>T1053.005</id>
+    </mitre>
+    <group>persistence,scheduled_task,windows,</group>
+  </rule>
+
+</group>
+
+
+<!-- ============================================================
+     custom_privesc.xml
+     MITRE: T1003 (Cred Dumping), T1550 (Use Alt Auth Material), T1548
+     ============================================================ -->
+
+<group name="custom,privilege_escalation,credential_access,">
+
+  <!-- Mimikatz keyword in command or process name -->
+  <rule id="100020" level="15">
+    <if_sid>61603,61604,18107</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)mimikatz|sekurlsa|lsadump|kerberos::golden|pass-the-hash</field>
+    <description>CRITICAL: Mimikatz or credential dumping tool detected on $(agent.name)</description>
+    <mitre>
+      <id>T1003.001</id>
+      <id>T1558.001</id>
+    </mitre>
+    <group>credential_dumping,mimikatz,critical,</group>
+  </rule>
+
+  <!-- Pass-the-Hash: NTLM network logon from non-standard process -->
+  <rule id="100021" level="14">
+    <if_sid>60106</if_sid>
+    <field name="win.eventdata.logonType">^3$</field>
+    <field name="win.eventdata.authenticationPackageName">^NTLM$</field>
+    <description>Potential Pass-the-Hash: NTLM network logon by $(win.eventdata.targetUserName) from $(win.eventdata.ipAddress)</description>
+    <mitre>
+      <id>T1550.002</id>
+    </mitre>
+    <group>lateral_movement,pass_the_hash,windows,</group>
+  </rule>
+
+  <!-- LSASS process access (credential dumping attempt) -->
+  <rule id="100022" level="14">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.targetImage" type="pcre2">(?i)lsass\.exe</field>
+    <description>CRITICAL: Process $(win.eventdata.sourceImage) accessed LSASS memory — credential dumping attempt</description>
+    <mitre>
+      <id>T1003.001</id>
+    </mitre>
+    <group>credential_dumping,lsass,critical,</group>
+  </rule>
+
+  <!-- Sudo su or privilege escalation on Linux -->
+  <rule id="100023" level="8">
+    <if_sid>5401</if_sid>
+    <description>Privilege escalation: sudo command executed by $(srcuser) on $(agent.name)</description>
+    <mitre>
+      <id>T1548.003</id>
+    </mitre>
+    <group>privesc,sudo,linux,</group>
+  </rule>
+
+</group>
+
+
+<!-- ============================================================
+     custom_lateral_movement.xml
+     MITRE: T1021 (Remote Services), T1550 (Alt Auth Material)
+     ============================================================ -->
+
+<group name="custom,lateral_movement,">
+
+  <!-- Multiple RDP connections to different hosts -->
+  <rule id="100030" level="10" frequency="5" timeframe="300">
+    <if_matched_sid>60122</if_matched_sid>
+    <same_source_ip />
+    <description>Lateral Movement: Multiple RDP connections from $(srcip) to different hosts</description>
+    <mitre>
+      <id>T1021.001</id>
+    </mitre>
+    <group>lateral_movement,rdp,</group>
+  </rule>
+
+  <!-- SMB connection spike from single source -->
+  <rule id="100031" level="10" frequency="10" timeframe="60">
+    <if_matched_sid>18154</if_matched_sid>
+    <same_source_ip />
+    <description>Lateral Movement: High volume SMB connections from $(srcip) — possible PsExec or SMB sweep</description>
+    <mitre>
+      <id>T1021.002</id>
+    </mitre>
+    <group>lateral_movement,smb,</group>
+  </rule>
+
+  <!-- PsExec usage detected -->
+  <rule id="100032" level="12">
+    <if_sid>61603</if_sid>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)psexec|psexesvc</field>
+    <description>Lateral Movement: PsExec execution detected from $(win.eventdata.subjectUserName)</description>
+    <mitre>
+      <id>T1569.002</id>
+    </mitre>
+    <group>lateral_movement,psexec,windows,</group>
+  </rule>
+
+</group>
+
+
+<!-- ============================================================
+     custom_data_exfil.xml
+     MITRE: T1048 (Exfil over Alt Protocol), T1071.004 (DNS Tunnelling)
+     ============================================================ -->
+
+<group name="custom,data_exfiltration,">
+
+  <!-- Unusually large outbound file transfer (SCP/FTP/HTTP) -->
+  <rule id="100040" level="10">
+    <if_sid>4016</if_sid>
+    <field name="bytes_sent" type="pcre2">[1-9]\d{7,}</field>   <!-- >10MB -->
+    <description>Potential Data Exfiltration: Large outbound transfer ($(bytes_sent) bytes) to $(dst_ip)</description>
+    <mitre>
+      <id>T1048</id>
+    </mitre>
+    <group>data_exfil,network,</group>
+  </rule>
+
+  <!-- Suspicious long DNS query (possible DNS tunnelling) -->
+  <rule id="100041" level="8">
+    <if_sid>82200</if_sid>
+    <field name="dns.question.name" type="pcre2">.{60,}</field>
+    <description>Possible DNS Tunnelling: Unusually long DNS query — $(dns.question.name)</description>
+    <mitre>
+      <id>T1071.004</id>
+      <id>T1048.003</id>
+    </mitre>
+    <group>data_exfil,dns_tunnelling,</group>
+  </rule>
+
+  <!-- High volume of DNS TXT record queries -->
+  <rule id="100042" level="8" frequency="20" timeframe="60">
+    <if_sid>82200</if_sid>
+    <field name="dns.question.type">^TXT$</field>
+    <same_source_ip />
+    <description>Possible DNS Tunnelling: High volume of DNS TXT queries from $(srcip)</description>
+    <mitre>
+      <id>T1071.004</id>
+    </mitre>
+    <group>data_exfil,dns_tunnelling,</group>
+  </rule>
+
+</group>
