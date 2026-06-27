@@ -88,11 +88,9 @@ wazuh-siem-lab/
 │   ├── vt_alert_enricher.py
 │   └── wazuh_api_query.py
 ├── docs/
-│   ├── alert-tuning-guide.md
-│   ├── mitre-mapping.md
-│   └── findings-report.md
-└── screenshots/
-    └── (add your Wazuh dashboard screenshots here)
+    ├── alert-tuning-guide.md
+    ├── mitre-mapping.md
+    └── findings-report.m
 ```
 
 ---
